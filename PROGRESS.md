@@ -792,6 +792,10 @@ G:\cuda-kernel
   `git branch -a` 现场核实：本地仍只有 `main` + 两个已合入 main 的
   `spike-hist4k` / `spike-clock-lock`（非遗留问题，勿再列为待办）；远端只有 `main`。
   （以上为本轮现场核实，非照抄。）
+- 同步状态（2026-12-01 r70 第二个 commit 现场核实）：`ca4adb1`（PROGRESS/BENCHMARK 记录）。
+  `bash scripts/push.sh` **第 1 次尝试即亲眼看到 SYNC_OK ca4adb1**（proxy=127.0.0.1:7897）。
+  `git ls-remote --heads origin` 与 `git rev-parse HEAD` 核对一致（均 ca4adb1）、`git status` 干净。
+  本轮共 2 个 commit，**均无代码改动**（源码零改动：仅一个探针 + 两份 CSV + 文档）。
 - 同步状态（2026-11-30 r69，历史）：本轮 1 个 commit —— `3cd5254`（r69 记录 + 两个探针留档，
   **无代码改动**）。`bash scripts/push.sh` 第 1 次尝试即亲眼看到 **SYNC_OK 3cd5254**。
   `git ls-remote --heads origin main` 与 `git rev-parse HEAD` 核对一致
