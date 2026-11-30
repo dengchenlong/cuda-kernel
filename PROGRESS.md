@@ -53,31 +53,38 @@ G:\cuda-kernel
 - 对比口径：都含 H2D 就绪后的纯 GPU 时间（cudaEvent 包住 kernel 或含拷贝分两栏报告，明确标注）
 
 ## 当前下一步（cron 续作从这里接）
-- **[r69 结论：640 原地「启动次数」方向已关闭，勿重开]**
-  r69 试了 cooperative 单次启动把「融合写 ws + 整图拷回」的两次启动合成一次，**无收益**：
-  640 k=15 原地 coop on 0.110ms / off 0.106ms（bench 口径，同条件 A/B）—— coop 反而慢 4%。
-  三条独立测量都指向同一结论：预热后的 probe_g15m2 里 V0=0.0901 / C32/64=0.0891（打平），
-  全局预热前那轮 0.0952 / 0.1001（coop 更慢）。**±5% 噪声带内，r49 教训重演。**
-  同轮还证否了两条同族假设：
-  - 「640 融合+拷回比现状 v4 两遍快」→ **否**（0.1403 vs 0.1167，小图多一遍整图拷贝就是亏，
-    与 r67 判定一致，此处是对 r67 的独立复验，不是新发现）。
-  - 「cudaMemcpy2DAsync 替代 copy16 kernel 省一次启动」→ **否**（0.1412 vs 0.1403，DMA 不比
-    向量拷贝内核便宜；且它省的是 kernel launch 不是 D2D 拷贝本身的带宽）。
-  源码已 `git checkout -- src/gaussian.cu` 回到 r68 基线，**本方向不留代码**。
-  探针留档：`docs/probes/probe_g15m2.cu`（check 全 0 + 预热后交错 sweep）、
-  `docs/probes/probe_g640ab.cu`（640 专用 A/B，含原地竞态验证）。
-- **[r69 环境坑（重要，先查再跑 bench）]**
-  本轮首两轮 bench 的 **OpenCV 侧整体膨胀 2.7 倍**（median opencv_ms r69/r68 = 2.71），
-  而 mine 侧完全一致（integral 640 0.073 vs 0.061、mean k=15 0.046 vs 0.047）⇒ **对手侧污染**。
-  根因：我自己起了**两个 benchmark.exe 串行跑**（abbench.bat 的 on/off 两组），后一个在前一个
-  还没退出时就启动，加上 GPU 已到 76~79°C。教训：
-  **跑 bench 前先 `nvidia-smi` 确认无 benchmark 进程、温度 < 60°C，且绝不同时挂两组。**
-  本轮这两轮 CSV 已删除（不可用），**不落库**。
-- ① **u8 gaussian k=15 的 640x480 原地仍是 2.5x 量级**（未解决）。r69 已排除「启动次数」这条
-  （见上）。剩下唯一没试的是「**低寄存器单块覆盖整行 + th=192**」：4px×th 只能覆盖 4·th 列，
-  640 需 th=160；若改成 **2px/线程 × th=320**（>256 上限，不可）或 **1px/线程 × th=160 但
-  h[15] 从 [4] 降到 [1]** → 寄存器 ~40、可 8 块/SM，一行一个 block。**这是新方向，未做。**
-  若接手：先 `probe_g15m2 sweep` 在**预热后**复测现状基线，再决定要不要开。
+- **[r70 结论：640 原地「整行单块 + k=15 stash」方向已关闭，勿重开]**
+  r69 遗留的 ① 已做完并否掉：把 r46 的 halo stash 推广到 u8 gaussian k=15 的 640x480 原地，
+  并扫 px/线程 4/2/1。**px4/th160/TH32 = 0.095ms vs 现基线 v4 两遍 0.078ms ⇒ 慢 15~20%**
+  （两轮 sweep：0.842x / 0.910x，px2 0.87x，px1 0.30x）。
+  探针内建对照分离出机制，**三条都不是瓶颈**：stash 填充 0.015ms、每行 barrier ~0.008ms、
+  去掉两者后的 oop 口径同内核 0.119ms 仍慢于 src 的融合 oop 0.099ms ⇒ **是本内核本体慢**；
+  且 TH 越大越慢（120→0.16、240→0.28ms），与「stash 行数随 TH 减少」的直觉相反。
+  ⇒ 640 上 v4 两遍（10B/px，L1/L2 吸收 + 单次启动）本来就是该尺寸的甜点，
+  融合+stash 多出的 launch 与逐行屏障在这个像素量级反超收益。**与 r67/r69 判定一致。**
+  源码零改动，探针留档 `docs/probes/probe_g15px1.cu`（check 29 用例逐位全 0）。
+- **[r70 新认知（可复用，重要）] stash 几何必须按 HALF 推，不能照抄 r46 的 R/R+2**：
+  r46 的 `gauss_stash_slot<R>` 是给 k=5（HALF=2）的，每窗口 2R 行、底部段 R+2 行。
+  k=15（HALF=7）的正确几何是 **每窗口 2R+1 行**（上 R + 下 R+1，因为垂直和消费到 y1+R）、
+  **底部镜像段 R+3 行**（内核预取 y+HALF+2 折回的最深一行 = H-(HALF+3)）。
+  用 r46 的公式会在末块底部与块边界各丢一行 → 逐位不一致。probe_g15px1 的 check
+  就是靠这一点从「大面积错」修到「29 用例全 0」的。
+- **[r70 部署坑] launch_bounds 的上限决定一切（r67 认知⑥的又一形态）**：
+  同一内核 `__launch_bounds__(1024,1)` → 0.182ms，改成按 PX 分档 `(256,2)/(512,2)/(1024,2)`
+  → **0.091ms（2 倍）**。1024 线程的 launch_bounds 把寄存器压到 64 造成 spill。
+  **下次写 1~2px/线程的宽 block 内核，launch_bounds 的 maxThreads 必须等于实际用的 th 或留余量，
+  不要图省事写 1024。**
+- **[r70 环境事实] G 盘已被其它项目占满（非本仓库）**：`ooosplat` 27.3GB、`SO-ARM100` 19.1GB、
+  `microduck` 12.7GB、`ooosplat-worktrees` 11.1GB，G 盘剩 ~50MB。本仓库 build 仅 40MB。
+  **处置（已生效）**：编译临时目录改用 `D:\cktmp`
+  （`export TMPDIR=/d/cktmp TEMP='D:\cktmp' TMP='D:\cktmp'` 后再跑 build 脚本）；
+  build/ 下历史探针 exe 已清理（gitignore 内）。**不要删除 G 盘其它项目目录。**
+  另注意：build/obj/*.obj 是正式库产物，清 build 时**别动 obj/**（否则 build_probe 链接报
+  `nvlink fatal: Could not open input file 'build/obj/integral.obj'`，需重跑 build_all.bat 约 3 分钟）。
+- ① **u8 gaussian k=15 的 640x480 原地（2.5x 量级）**：r69 否掉「启动次数」，r70 否掉
+  「stash + 单块整行」。**目前无剩余假设，此条关闭** —— 640 的 v4 两遍即为甜点。
+  若将来有人重开，唯一有意义的新角度是「让 v4 两遍本身少一遍」（行遍直接出 u8 而非 float，
+  精度会掉，需与 OpenCV 逐位比对后可接受性先评估）。
 - ② **r68 新认知（可复用）**：**同一物理造型在元素宽度翻倍时，每线程元素数应减半**。
   f32 行遍/列遍的甜点是 C=8 / C=4，而 u8 侧同结构是 C=16 / C=4（u8 列遍本来就是 4 列）。
   下一轮若做 f32 的 morph 行遍或有新的「每线程 C 个连续元素」内核，起点直接取 f32→C=8、u8→C=16，
@@ -103,6 +110,34 @@ G:\cuda-kernel
 - ⑦ mean-f32 k=3 融合路径 3.2~4.3x（r62 判为「小图固定成本」类，未动）；hist-gray 4K
   1.47~1.56x 是全局最低项，但 r52 已判定对手侧抖动、r61 三轮证明我方计时确定 ——
   只有出现新证据（比如换计时法）才重开，勿反复试探。
+
+### r70 本轮记录（2026-12-01）
+- [x] **640 原地「整行单块 + k=15 stash」方向：探针判否，已关闭**（无 BENCHMARK.md 轮次 —— 无代码落地）
+  - 背景：r69「当前下一步」① 是唯一遗留方向。r69 提到 th=160 是「4px × 160 = 640 列」的组合
+    （我一度误做成 1px×160，只覆盖 160 列，check 立即报 230400 bad；**px 与 th 的乘积才是覆盖列数**）。
+  - 探针 `probe_g15px1`（新）：PX ∈ {4,2,1} × TH ∈ {8,16,32,48,120,240} × {oop, inplace} × 连跑两次。
+    **check 29 用例逐位全 0**（px4/px2/px1 的 oop 与原地、TH 全覆盖、原地连续两次确定性一致）。
+  - **stash 几何修正（本轮唯一的新知识）**：r46 的 `gauss_stash_slot<R>` 是 HALF=2 的，
+    拷贝到 HALF=7 会让末块底部和块边界各差一行。正确值：**WIN = 2R+1、BOT = R+3**。
+  - **性能结论**（6 轮轮转 × 5×20 次取中位，预热 400 次后跑，1493MHz / 29°C）：
+    px4/th160/TH32 = **0.095ms** vs 现基线 v4 两遍 **0.078ms** ⇒ **0.83x（慢 20%）**；
+    复测 0.910x。px2/th320 0.87x、px1/th640 0.30x、TH=120 0.49x、TH=240 0.28x。
+  - **机制**（探针内建三个对照）：stash 填充仅 0.015ms、每行 barrier ~0.008ms、去两者后的
+    oop 同内核仍 0.119ms（慢于 src 融合 oop 0.099ms）⇒ 瓶颈在**内核本体**，不在 stash/barrier；
+    TH 越大越慢也与 stash 行数无关。
+  - **部署坑（3 个）**：
+    1) `__launch_bounds__(1024,1)` → 0.182ms，按 PX 分档 `(256,2)/(512,2)/(1024,2)` → **0.091ms**。
+       宽 block 内核的 launch_bounds 上限直接决定是否 spill（r67 认知⑥的又一形态）。
+    2) G 盘被其它项目占满至剩 50MB，编译中途 `No space left on device` 曾吞掉一次文件写入
+       （探针源码看起来「写成功」其实没落盘）。处置：临时目录改 `D:\cktmp`，清理 build/ 旧 exe。
+    3) 清 build 时误删 `build/obj/*.obj` → build_probe 链接 `nvlink fatal: Could not open input file`。
+       **obj/ 是正式库产物，不能当临时文件清**；重跑 build_all.bat（约 3 分钟）才恢复。
+- **健康巡检 r70（无代码改动，二进制=r68/r67 现状）**：smoke 120 [OK]（0 flagged）；
+  bench 两轮均 **120/120 WIN 零 lose**：r70a min 1.339 / p10 2.660 / 中位 **12.252** / max 111.267；
+  r70b min 1.172 / p10 2.667 / 中位 **12.289** / max 112.058。
+  u8 gaussian k=15 四档：640 0.0963ms/2.56x、720p 0.2089/3.02x、1080p 0.3758/3.58x、4K 1.2493/4.05x。
+  最低项：mean k=3 640 1.172x、hist-gray 1080p 1.489x、hist-gray 4K 1.594x（均已知噪声/伪命题项）。
+  CSV 落 docs/bench/bench_sm61_r70a.csv / r70b（cmp DIFFERENT_OK）；探针落 docs/probes/probe_g15px1.cu。
 
 ### r69 本轮记录（2026-11-30）
 - [x] **640 原地「启动次数」方向：三方案全否，已关闭**（无 BENCHMARK.md 轮次 —— 没有落地代码）
@@ -750,7 +785,14 @@ G:\cuda-kernel
   3) 流程注意：benchmark 的 CSV 是**覆盖写**（fopen "w"）——同目录连跑两轮时第二轮会覆盖第一轮，
      每轮跑完必须立即另存（本轮 r60a 在 r60b 启动前先 cp 成 bench_r60a.csv 才保住数据）。
   4) 环境备注：C 盘可用空间已回升到 1.3G（r59 时 0 字节），本轮临时文件仍走 G:\tmp 保险。
-- 同步状态（2026-11-30 r69 现场核实）：本轮 1 个 commit —— `3cd5254`（r69 记录 + 两个探针留档，
+- 同步状态（2026-12-01 r70 现场核实）：本轮第 1 个 commit `b6bb83d`（r70 记录 + probe_g15px1 +
+  两轮 CSV r70a/r70b，**无代码改动**）。`bash scripts/push.sh` **第 1 次尝试即亲眼看到 SYNC_OK b6bb83d**
+  （proxy=127.0.0.1:7897）。推送后 `git ls-remote --heads origin` 与 `git rev-parse HEAD` 核对一致
+  （均 b6bb83d0d01203a6104e2a2d8d5b2c7f5c90c52b）、`git status` 干净。
+  `git branch -a` 现场核实：本地仍只有 `main` + 两个已合入 main 的
+  `spike-hist4k` / `spike-clock-lock`（非遗留问题，勿再列为待办）；远端只有 `main`。
+  （以上为本轮现场核实，非照抄。）
+- 同步状态（2026-11-30 r69，历史）：本轮 1 个 commit —— `3cd5254`（r69 记录 + 两个探针留档，
   **无代码改动**）。`bash scripts/push.sh` 第 1 次尝试即亲眼看到 **SYNC_OK 3cd5254**。
   `git ls-remote --heads origin main` 与 `git rev-parse HEAD` 核对一致
   （均 3cd52545f3ab0d8a91fa94affca763f603134edb）、`git status` 干净。
