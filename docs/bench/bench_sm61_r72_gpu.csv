@@ -1,0 +1,6 @@
+timestamp, name, driver_version, pstate, temperature.gpu, clocks.current.sm [MHz], clocks.current.memory [MHz], utilization.gpu [%], memory.used [MiB]
+2026/12/03 02:03:23.112, NVIDIA GeForce GTX 1050 Ti, 582.78, P0, 26, 1493 MHz, 3504 MHz, 1 %, 0 MiB
+2026/12/03 02:03:41.214, NVIDIA GeForce GTX 1050 Ti, 582.78, P0, 27, 1493 MHz, 3504 MHz, 1 %, 0 MiB
+2026/12/03 02:09:44.481, NVIDIA GeForce GTX 1050 Ti, 582.78, P8, 72, 139 MHz, 405 MHz, 0 %, 0 MiB
+2026/12/03 02:09:45.060, NVIDIA GeForce GTX 1050 Ti, 582.78, P8, 71, 139 MHz, 405 MHz, 0 %, 0 MiB
+2026/12/03 02:15:52.070, NVIDIA GeForce GTX 1050 Ti, 582.78, P0, 76, 1721 MHz, 3504 MHz, 60 %, 0 MiB
