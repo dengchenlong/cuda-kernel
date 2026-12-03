@@ -11,7 +11,8 @@ on:
 jobs:
   nvcc-compile:
     name: nvcc compile check
-    runs-on: ubuntu-latest
+    # CUDA 12.5 软件源支持 Ubuntu 24.04；不要使用会自动漂移到 26.04 的 ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
