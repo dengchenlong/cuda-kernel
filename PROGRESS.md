@@ -813,6 +813,11 @@ G:\cuda-kernel
   3) 流程注意：benchmark 的 CSV 是**覆盖写**（fopen "w"）——同目录连跑两轮时第二轮会覆盖第一轮，
      每轮跑完必须立即另存（本轮 r60a 在 r60b 启动前先 cp 成 bench_r60a.csv 才保住数据）。
   4) 环境备注：C 盘可用空间已回升到 1.3G（r59 时 0 字节），本轮临时文件仍走 G:\tmp 保险。
+- 同步状态（2026-12-09 r74 现场核实）：本轮 2 个 commit —— `55da4ad`（r74 巡检记录 + 两轮 CSV + GPU 采样）
+  与本条同步状态行。`bash scripts/push.sh` **第 1 次尝试即亲眼看到 `SYNC_OK 55da4ad`**（proxy=127.0.0.1:7897）。
+  推送后独立复核：`git ls-remote --heads origin` 与 `git rev-parse HEAD` 一致
+  （均 55da4ad9fc0b3ad4f9673d9f2c0848a74453885f）、`git status` 干净。
+  `git branch -a` 现场核实见文末「分支清理状态」。（以上为本轮现场核实，非照抄。）
 - 同步状态（2026-12-01 r70 现场核实）：本轮第 1 个 commit `b6bb83d`（r70 记录 + probe_g15px1 +
   两轮 CSV r70a/r70b，**无代码改动**）。`bash scripts/push.sh` **第 1 次尝试即亲眼看到 SYNC_OK b6bb83d**
   （proxy=127.0.0.1:7897）。推送后 `git ls-remote --heads origin` 与 `git rev-parse HEAD` 核对一致
@@ -1137,9 +1142,11 @@ G:\cuda-kernel
   要么每行同步一次；用 stash 只压掉跨 block 的那部分，块内这部分必须靠 barrier。
 - 注意：benchmark 里 morphology/mean/gaussian 都是原地调用（src==dst），OpenCV 都是 out-of-place；
   我们的原地路径天然多一次 temp/拷贝，口径偏保守。morph k=3 的 out-of-place 实测 4K 0.208ms（6.8x）。
-- 分支清理状态（2026-10-26 已核实，勿再列为待办）：`spike-arch-scaling` **已删除**——本地 refs 与 GitHub
-  远端均不存在（`git ls-remote --heads origin` 只有 main），其内容早已包含在 spike-hist4k→main 链路中。
-  本地仍存两个**已合入 main** 的分支 `spike-hist4k`、`spike-clock-lock`（--no-ff 合并，保留未删，非遗留问题）。
+- 分支清理状态（2026-12-09 r74 现场核实，勿再列为待办）：远端 `git ls-remote --heads origin` **只有 `main`**。
+  本地 `git branch -a` 共 4 个本地分支，全部 `git merge-base --is-ancestor <b> main` 返回真（已合入 main、
+  未删留档，非遗留问题）：`r71-health-check`、`r72-health-check`、`spike-clock-lock`、`spike-hist4k`。
+  （历史：`spike-arch-scaling` 于 2026-10-26 已删除，本地 refs 与远端均不存在。）
+  本仓库无未推送分支、无待合并分支。（以上为本轮现场核实，非照抄。）
 - 经验：cmd /c 长命令在 git-bash 下要用 MSYS_NO_PATHCONV=1 cmd /c；.cu 文件写中文注释必须带 BOM；
   同一 .cu 内多个 extern __shared__ 不能重名异型（float ring[] 与 uint16_t ring[] 冲突，改名即可）；
   直方图性能排查先看"计时内预清零"这类隐形固定开销（~20us 比内核本体还贵），再看 smem 原子冲突；
