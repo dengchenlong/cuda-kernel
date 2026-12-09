@@ -748,7 +748,7 @@ benchmark 里 mean / morph / gaussian 都是**原地**调用（src==dst），而
   同样全 0（覆盖末块余数、nby=1、H=4 极扁）。
 - smoke 120 [OK]；probe_g7f 95 条仍全过（out-of-place 与原地默认口径未变）。
 - r48 全量 bench 未完成：本机 WSL 有一个 `train_act_expert.py` 长跑占满 GPU（100%、3.8GB/4GB），
-  bench 单轮被拖到 >25 分钟，跑到 99/120 时按 90 分钟预算截断（数据不作数，已记入 PROGRESS 待办）。
+  bench 单轮被拖到 >25 分钟，跑到 99/120 时按 90 分钟预算截断（数据不作数，已记入知识库 PROGRESS 待办）。
   本轮改动不碰任何默认路径，r47 的 120/120 结论仍代表当前代码。
 
 ## 第十七轮（integral 两段重写：pass1 写粒度 + pass2 去分块，2026-11-07）
@@ -905,7 +905,7 @@ r51 把 hist-gray 4K 1.48x 列为全局最低项，并推测「灰度路径的 s
 - probe_hgray3 又做了 8 个变体（4 份私有 hist、stride 257 错 bank、按字节序号分副本、grid 24/12、
   去掉 last-block 尾）去压制原子：**全部落在噪声带内（±3%）**，4K 最好的变体是去掉归约尾的
   notail（0.1034 vs 0.1044），而那个尾是正确性契约的一部分（免调用内 memset，省 ~14us）。
-- **处置：不改 hist-gray。** 结论写进 PROGRESS，作为「不要再开 hist spike」的第 N 次确认。
+- **处置：不改 hist-gray。** 结论写进知识库 PROGRESS，作为「不要再开 hist spike」的第 N 次确认。
 
 ### ② integral 融合路径的 4K 形状修正：**TH 由 ceil(H/64) 改成 ceil(H/24)**（probe_int6~10）
 
@@ -1228,7 +1228,7 @@ CSV 落 `docs/bench/bench_sm61_r57.csv` / `bench_sm61_r57b.csv`。
 **根因查明（不是 GPU 侧诡异问题，是探针代码三个真 bug）**：
 1. hrow 末尾残留一行**无花括号的 `if (tid==0 && blockIdx.x==0 && blockIdx.y==0)`**，
    把整个 lw/rw 计算循环吞进了 if 体 —— tid≥1 线程 lw/rw 从未计算（恒定垃圾值），
-   即 PROGRESS 记录的「lw/rw 恒定、输出错」现象；
+   即知识库 PROGRESS 记录的「lw/rw 恒定、输出错」现象；
 2. `gxl==0` 的左 halo pv4 只拼 3 字节 B[-3..-1]，而 W0 又取 pv4 低 3 字节 —— 两种
    口径不一致，内部 lane 的 W0 实际拿到 px12..14（差一字节）；统一为 4 字节流
    B[-4..-1] 后 W0 取 `pv4>>8`；

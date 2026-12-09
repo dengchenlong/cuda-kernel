@@ -10,7 +10,7 @@
 - **推送**：`scripts\push.sh`（直连 GitHub 被重置时自动走本机代理，并用 `ls-remote` 校验远端 SHA）；只有打印 `SYNC_OK` 才算真的推上去了
 - **提交**：`core.hooksPath=scripts/hooks` 的 pre-commit 只在 staged 含 `src/`、`bench/` 时重编 + 跑 smoke；`SKIP_SMOKE=1 git commit` 可跳过
 - **CI**：GitHub Actions 只做编译级检查（sm_61/75/86/89 四架构矩阵）——runner 无 GPU，smoke/benchmark 只能本机跑
-- **数据**：BENCHMARK.md（十轮，120 项全 WIN）、PROGRESS.md（开发记录；续作从「当前下一步」接）
+- **数据**：BENCHMARK.md（十轮，120 项全 WIN）；PROGRESS.md 已迁入知识库 `E:\Documents\Notes\业余\项目管理\cuda-kernel\PROGRESS.md`（开发记录；续作从「当前下一步」接）
 
 ## Agent skills
 

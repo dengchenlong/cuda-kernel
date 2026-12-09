@@ -95,7 +95,8 @@ gpu_gaussian(dGray.data, dGray.step, dOut.data, dOut.step,
 | erode/dilate-f32 k=3~31 | **2.3~12.2x** | **2.6~12.1x** | **2.6~12.5x** | **2.6~11.9x** |
 | gaussian-f32 k=15 | **1.3x** | **1.6x** | **1.6x** | **1.8x** |
 
-完整逐项数字（六轮基线）见 [BENCHMARK.md](BENCHMARK.md)，优化过程记录见 [PROGRESS.md](PROGRESS.md)。
+完整逐项数字（六轮基线）见 [BENCHMARK.md](BENCHMARK.md)；优化过程记录已迁入知识库
+（`E:\Documents\Notes\业余\项目管理\cuda-kernel\PROGRESS.md`，不在本仓库内）。
 注：hist 行为第九轮（2026-10-26）、mean 行为第十一轮（2026-10-28 r42）、gaussian 行为第十三轮
 （2026-10-31 r44，k=5 与 k=7 均为单遍融合）、mean-f32 k=3 与 gaussian-f32 k=5 行为第十四轮
 （2026-11-02 r45，单遍 f32 融合），其余行仍是第五轮基线。
@@ -144,9 +145,11 @@ cuda-kernel/
 ├── bench/           smoke（正确性）、benchmark（性能，vs OpenCV-CUDA）
 ├── scripts/         构建/运行脚本（路径参数化）
 ├── examples/legacy  早期学习用例（与主库无关，仅供参考）
-├── BENCHMARK.md     基准数据（逐轮记录，最新第十四轮）
-└── PROGRESS.md      开发过程与优化记录
+└── BENCHMARK.md     基准数据（逐轮记录，最新第十四轮）
 ```
+
+> 开发过程与优化记录 PROGRESS.md 已迁入知识库
+> `E:\Documents\Notes\业余\项目管理\cuda-kernel\`，本仓库不再保留副本。
 
 ## License
 

@@ -1,6 +1,7 @@
 #!/bin/sh
 # pre-commit：staged 里含 src/ 或 bench/ 改动时，重编 + 跑 smoke，不过就拒绝提交。
-# 纯文档提交（AGENTS.md / PROGRESS.md / BENCHMARK.md / docs/）直接放行，不花 70 秒。
+# 纯文档提交（AGENTS.md / README.md / BENCHMARK.md / docs/）直接放行，不花 70 秒。
+# 注：PROGRESS.md 已迁到知识库，不再属于本仓库文档。
 # 绕过：SKIP_SMOKE=1 git commit ...   强制校验：PRECOMMIT_FORCE=1 git commit ...
 # 为什么存在：CI 只有四架构 nvcc 编译检查，跑不了正确性；smoke 本机 3 秒，机械挡住回归。
 
